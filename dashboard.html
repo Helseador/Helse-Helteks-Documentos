@@ -101,6 +101,8 @@
     .btn-danger:hover { background:#dc2626; }
     .btn-green { background:#16a34a; color:#fff; border:none; padding:7px 14px; border-radius:6px; font-size:13px; cursor:pointer; }
     .btn-green:hover { background:#15803d; }
+    .btn-wa { background:#25D366; color:#fff; border:none; padding:7px 14px; border-radius:6px; font-size:13px; font-weight:600; cursor:pointer; }
+    .btn-wa:hover { background:#1da851; }
 
     .actions { display:flex; gap:12px; margin-top:24px; align-items:center; flex-wrap:wrap; }
 
@@ -247,6 +249,10 @@
             <label class="fl">Correo del trabajador *</label>
             <input class="fi" id="c_email" type="email" placeholder="trabajador@email.com"/>
           </div>
+          <div class="form-group">
+            <label class="fl">Celular (WhatsApp)</label>
+            <input class="fi" id="c_celular" type="tel" inputmode="numeric" maxlength="15" placeholder="Ej: 3001234567"/>
+          </div>
         </div>
         <div class="form-divider">Detalles del contrato</div>
         <div class="form-grid">
@@ -284,6 +290,10 @@
           <div class="form-group">
             <label class="fl">Correo del beneficiario *</label>
             <input class="fi" id="r_email" type="email" placeholder="contratista@email.com"/>
+          </div>
+          <div class="form-group">
+            <label class="fl">Celular (WhatsApp)</label>
+            <input class="fi" id="r_celular" type="tel" inputmode="numeric" maxlength="15" placeholder="Ej: 3001234567"/>
           </div>
         </div>
         <div class="form-divider">Detalles del cobro</div>
@@ -350,6 +360,10 @@
           <div class="form-group">
             <label class="fl">Correo del beneficiario *</label>
             <input class="fi" id="s_email" type="email" placeholder="contratista@email.com"/>
+          </div>
+          <div class="form-group">
+            <label class="fl">Celular (WhatsApp)</label>
+            <input class="fi" id="s_celular" type="tel" inputmode="numeric" maxlength="15" placeholder="Ej: 3001234567"/>
           </div>
         </div>
         <div class="form-divider">Detalles del cobro</div>
@@ -441,6 +455,33 @@
       <button class="btn-close" onclick="closeModal()">✕</button>
     </div>
     <div class="doc-preview" id="previewContent"></div>
+  </div>
+</div>
+
+<!-- MODAL WHATSAPP -->
+<div class="modal-overlay" id="waModal">
+  <div class="modal" style="max-width:540px">
+    <div class="modal-header">
+      <span class="modal-title">📱 Enviar por WhatsApp</span>
+      <button class="btn-close" onclick="cerrarWa()">✕</button>
+    </div>
+    <div id="waResumen" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:13px;color:#374151;margin-bottom:16px;line-height:1.6"></div>
+    <div class="form-group" style="margin-bottom:4px">
+      <label class="fl" for="waNumero">Número de WhatsApp</label>
+      <input class="fi" id="waNumero" type="tel" inputmode="numeric" maxlength="15" placeholder="Ej: 3001234567" oninput="waUpdateHint()"/>
+      <div id="waHint" style="font-size:12px;color:#64748b;margin-top:6px;line-height:1.5"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#374151;margin:16px 0 18px;cursor:pointer">
+      <input type="checkbox" id="waPdf" checked style="margin-top:3px"/>
+      <span>Descargar también el PDF firmado, para adjuntarlo en el chat.</span>
+    </label>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button class="btn-secondary" onclick="cerrarWa()">Cancelar</button>
+      <button class="btn-wa" style="padding:11px 22px;font-size:14px" onclick="confirmarWa()">Abrir WhatsApp</button>
+    </div>
+    <p style="font-size:11.5px;color:#94a3b8;margin-top:14px;line-height:1.5">
+      WhatsApp no permite enviar mensajes automáticos desde el navegador: se abre el chat con el texto ya escrito y solo hay que pulsar enviar.
+    </p>
   </div>
 </div>
 
@@ -692,6 +733,14 @@ function validate() {
     const el = document.getElementById(id);
     if (!el || !el.value.trim()) { el && el.focus(); return false; }
   }
+  // Celular (opcional): si lo escriben, debe ser un móvil colombiano válido
+  const telId = { contrato:'c_celular', cuenta_ret:'r_celular', cuenta_sin:'s_celular' }[t];
+  const telEl = document.getElementById(telId);
+  if (telEl && telEl.value.trim() && !normCelular(telEl.value)) {
+    telEl.focus();
+    showAlert('El celular no es válido: escribe 10 dígitos, ej. 3001234567', 'error');
+    return false;
+  }
   return true;
 }
 
@@ -709,6 +758,7 @@ function getData() {
       fecha: today,
       nombre: v('c_nombre'), cedula: v('c_cedula'),
       ciudad: v('c_ciudad'), email: v('c_email'),
+      celular: normCelular(v('c_celular')),
       cargo: v('c_cargo'), actividad: v('c_actividad'),
       salario: n('c_salario'), ciudadFirma: v('c_ciudad_firma') || 'Bogotá',
     };
@@ -735,6 +785,7 @@ function getData() {
       tipoKey: 'cuenta_ret',
       fecha: today,
       nombre: v('r_nombre'), cedula: v('r_cedula'), email: v('r_email'),
+      celular: normCelular(v('r_celular')),
       concepto: v('r_concepto'), ciudad: v('r_ciudad') || 'Bogotá',
       valor, ret, ica, descRet, descIca,
       total: valor - descRet - descIca,
@@ -746,6 +797,7 @@ function getData() {
       tipoKey: 'cuenta_sin',
       fecha: today,
       nombre: v('s_nombre'), cedula: v('s_cedula'), email: v('s_email'),
+      celular: normCelular(v('s_celular')),
       concepto: v('s_concepto'), ciudad: v('s_ciudad') || 'Bogotá',
       total: n('s_valor'),
     };
@@ -870,6 +922,7 @@ async function loadHistorial() {
             <button class="btn-danger" style="margin-left:4px" onclick="revocarDoc('${doc.id}')">Revocar</button>
           ` : `
             <button class="btn-secondary" style="padding:6px 12px;font-size:12px" onclick="verFirmado('${doc.id}')">👁 Ver</button> <button class="btn-green" style="margin-left:4px" onclick="descargarPDF('${doc.id}')">⬇️ PDF</button>
+            ${d.estado==='firmado' ? `<button class="btn-wa" style="margin-left:4px" onclick="abrirWa('${doc.id}')">📱 WhatsApp</button>` : ''}
           `}
         </td>
       </tr>`;
@@ -962,6 +1015,104 @@ async function verFirmado(id) {
   }
   document.getElementById('previewContent').innerHTML = html;
   document.getElementById('previewModal').classList.add('open');
+}
+
+// ===== ENVIAR POR WHATSAPP (solo documentos firmados) =====
+let waDocId = null, waDocData = null;
+
+// Deja solo móviles colombianos de 10 dígitos (acepta +57 y espacios)
+function normCelular(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.startsWith('57') && d.length === 12) d = d.slice(2);
+  if (d.length === 10 && d[0] === '3') return d;
+  return '';
+}
+
+function fmtCelular(d) {
+  return d ? '+57 ' + d.slice(0,3) + ' ' + d.slice(3,6) + ' ' + d.slice(6) : '';
+}
+
+async function abrirWa(id) {
+  try {
+    const snap = await db.collection('documentos').doc(id).get();
+    if (!snap.exists) { alert('No se encontró el documento.'); return; }
+    const d = snap.data();
+    if (d.estado !== 'firmado') { alert('Solo se puede enviar por WhatsApp cuando el documento está firmado.'); return; }
+
+    waDocId = id; waDocData = d;
+
+    const reg = normCelular(d.celular || '');
+    document.getElementById('waNumero').value = reg;
+    document.getElementById('waPdf').checked = true;
+
+    const firmado = d.firmadoEn?.toDate().toLocaleDateString('es-CO') || '-';
+    document.getElementById('waResumen').innerHTML =
+      '<strong>' + (d.nombre || '-') + '</strong><br>' +
+      (d.docTipoNombre || d.tipo || '-') + '<br>' +
+      'Firmado el ' + firmado + ' · C.C. ' + (d.cedula || '-');
+
+    document.getElementById('waHint').innerHTML = reg
+      ? 'Número registrado: <strong>' + fmtCelular(reg) + '</strong>. Puedes usar ese o escribir uno nuevo; si lo cambias, se actualiza en el documento.'
+      : 'Este documento no tiene celular guardado. Escríbelo aquí y quedará registrado.';
+
+    document.getElementById('waModal').classList.add('open');
+    document.getElementById('waNumero').focus();
+  } catch (e) {
+    console.error(e);
+    alert('Error cargando el documento: ' + e.message);
+  }
+}
+
+function waUpdateHint() {
+  const v = document.getElementById('waNumero').value.trim();
+  const el = document.getElementById('waHint');
+  const n = normCelular(v);
+  if (!v) { el.innerHTML = 'Escribe el celular a 10 dígitos, ej. 3001234567.'; return; }
+  el.innerHTML = n
+    ? 'Se enviará a <strong>' + fmtCelular(n) + '</strong>.'
+    : '<span style="color:#b91c1c">Número inválido: deben ser 10 dígitos que empiecen por 3.</span>';
+}
+
+function waMensaje(d) {
+  const nombre = (d.nombre || '').trim().split(/\s+/)[0] || '';
+  const fecha  = d.firmadoEn?.toDate().toLocaleDateString('es-CO') || '';
+  return (nombre ? 'Hola ' + nombre + ', el' : 'Hola, el') + ' documento ' +
+         (d.docTipoNombre || d.tipo || '') + ' de Grupo Helse SAS ya fue firmado' +
+         (fecha ? ' el ' + fecha : '') +
+         '. Te comparto el archivo en PDF por este chat. Cualquier duda, con gusto te ayudamos.';
+}
+
+function confirmarWa() {
+  if (!waDocId || !waDocData) { alert('Vuelve a abrir el envío por WhatsApp.'); return; }
+  const num = normCelular(document.getElementById('waNumero').value);
+  if (!num) { alert('Escribe un celular válido de 10 dígitos (ej. 3001234567).'); return; }
+
+  // 1) Abrir WhatsApp primero: debe ocurrir dentro del clic para que el navegador no lo bloquee
+  const url = 'https://wa.me/57' + num + '?text=' + encodeURIComponent(waMensaje(waDocData));
+  const win = window.open(url, '_blank');
+  if (!win) alert('El navegador bloqueó la ventana. Habilita las ventanas emergentes para este sitio e inténtalo de nuevo.');
+
+  // 2) Si el número es distinto al registrado, se guarda en el documento
+  const reg = normCelular(waDocData.celular || '');
+  const id  = waDocId;
+  if (num !== reg) {
+    db.collection('documentos').doc(id).update({
+      celular: num,
+      celularActualizadoEn: firebase.firestore.FieldValue.serverTimestamp()
+    }).catch(e => console.warn('No se pudo guardar el celular:', e));
+  }
+
+  // 3) Descargar el PDF firmado para adjuntarlo en el chat
+  if (document.getElementById('waPdf').checked) {
+    descargarPDF(id).catch(e => console.warn('No se pudo generar el PDF:', e));
+  }
+
+  cerrarWa();
+}
+
+function cerrarWa() {
+  document.getElementById('waModal').classList.remove('open');
+  waDocId = null; waDocData = null;
 }
 
 // ===== BUILD DOC HTML =====
@@ -1220,8 +1371,8 @@ async function descargarPDF(id) {
 
 
 
-// Cerrar modal con ESC
-document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); });
+// Cerrar modales con ESC
+document.addEventListener('keydown', e => { if (e.key==='Escape') { closeModal(); cerrarWa(); } });
 </script>
 </body>
 </html>
