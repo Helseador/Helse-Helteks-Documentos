@@ -472,15 +472,15 @@
       <div id="waHint" style="font-size:12px;color:#64748b;margin-top:6px;line-height:1.5"></div>
     </div>
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#374151;margin:16px 0 18px;cursor:pointer">
-      <input type="checkbox" id="waPdf" checked style="margin-top:3px"/>
-      <span>Descargar también el PDF firmado, para adjuntarlo en el chat.</span>
+      <input type="checkbox" id="waPdf" style="margin-top:3px"/>
+      <span>Guardar también una copia del PDF en este equipo.</span>
     </label>
     <div style="display:flex;gap:10px;justify-content:flex-end">
       <button class="btn-secondary" onclick="cerrarWa()">Cancelar</button>
-      <button class="btn-wa" style="padding:11px 22px;font-size:14px" onclick="confirmarWa()">Abrir WhatsApp</button>
+      <button class="btn-wa" id="waConfirmar" style="padding:11px 22px;font-size:14px" onclick="confirmarWa()">Abrir WhatsApp</button>
     </div>
     <p style="font-size:11.5px;color:#94a3b8;margin-top:14px;line-height:1.5">
-      WhatsApp no permite enviar mensajes automáticos desde el navegador: se abre el chat con el texto ya escrito y solo hay que pulsar enviar.
+      Al pulsar se genera el PDF firmado y el mensaje de WhatsApp lleva el enlace directo al archivo, para que la persona lo abra y lo descargue. WhatsApp no permite adjuntar archivos automáticamente desde el navegador.
     </p>
   </div>
 </div>
@@ -489,6 +489,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js"></script>
 <script src="firebase-config.js"></script>
 <!-- EmailJS -->
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
@@ -501,6 +502,7 @@
 firebase.initializeApp(FIREBASE_CONFIG);
 const auth = firebase.auth();
 const db   = firebase.firestore();
+const storage = firebase.storage();
 emailjs.init(EMAILJS_CONFIG.publicKey);
 
 let currentUser = null;
@@ -1073,41 +1075,75 @@ function waUpdateHint() {
     : '<span style="color:#b91c1c">Número inválido: deben ser 10 dígitos que empiecen por 3.</span>';
 }
 
-function waMensaje(d) {
+function waMensaje(d, pdfUrl) {
   const nombre = (d.nombre || '').trim().split(/\s+/)[0] || '';
   const fecha  = d.firmadoEn?.toDate().toLocaleDateString('es-CO') || '';
   return (nombre ? 'Hola ' + nombre + ', el' : 'Hola, el') + ' documento ' +
          (d.docTipoNombre || d.tipo || '') + ' de Grupo Helse SAS ya fue firmado' +
-         (fecha ? ' el ' + fecha : '') +
-         '. Te comparto el archivo en PDF por este chat. Cualquier duda, con gusto te ayudamos.';
+         (fecha ? ' el ' + fecha : '') + '.' +
+         (pdfUrl ? '\n\nAquí puedes ver y descargar el PDF firmado:\n' + pdfUrl
+                 : '\n\nTe comparto el PDF firmado por este chat.');
 }
 
-function confirmarWa() {
+async function confirmarWa() {
   if (!waDocId || !waDocData) { alert('Vuelve a abrir el envío por WhatsApp.'); return; }
   const num = normCelular(document.getElementById('waNumero').value);
   if (!num) { alert('Escribe un celular válido de 10 dígitos (ej. 3001234567).'); return; }
 
-  // 1) Abrir WhatsApp primero: debe ocurrir dentro del clic para que el navegador no lo bloquee
-  const url = 'https://wa.me/57' + num + '?text=' + encodeURIComponent(waMensaje(waDocData));
-  const win = window.open(url, '_blank');
-  if (!win) alert('El navegador bloqueó la ventana. Habilita las ventanas emergentes para este sitio e inténtalo de nuevo.');
-
-  // 2) Si el número es distinto al registrado, se guarda en el documento
-  const reg = normCelular(waDocData.celular || '');
   const id  = waDocId;
-  if (num !== reg) {
-    db.collection('documentos').doc(id).update({
-      celular: num,
-      celularActualizadoEn: firebase.firestore.FieldValue.serverTimestamp()
-    }).catch(e => console.warn('No se pudo guardar el celular:', e));
+  const doc = waDocData;
+  const reg = normCelular(doc.celular || '');
+  const guardarCopia = document.getElementById('waPdf').checked;
+
+  const btn = document.getElementById('waConfirmar');
+  if (btn) { btn.disabled = true; btn.textContent = 'Generando PDF…'; }
+
+  // Abrir la pestaña ya dentro del clic, para que el navegador no la bloquee
+  const win = window.open('', '_blank');
+  if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Generando el PDF firmado…</p>');
+
+  let pdfUrl = '', error = null, pdfObj = null, pdfName = '';
+  try {
+    // 1) Generar el PDF firmado y subirlo para tener un enlace directo al archivo
+    const { pdf, filename } = await construirPDF(id);
+    pdfObj = pdf; pdfName = filename;
+    const ref = storage.ref('documentos/' + id + '/' + filename);
+    await ref.put(pdf.output('blob'), { contentType: 'application/pdf' });
+    pdfUrl = await ref.getDownloadURL();
+
+    // 2) Guardar el enlace (y el celular si cambió) en el documento
+    const upd = { pdfUrl };
+    if (num !== reg) {
+      upd.celular = num;
+      upd.celularActualizadoEn = firebase.firestore.FieldValue.serverTimestamp();
+    }
+    await db.collection('documentos').doc(id).update(upd);
+  } catch (e) {
+    error = e;
+    console.warn('No se pudo generar/subir el PDF:', e);
   }
 
-  // 3) Descargar el PDF firmado para adjuntarlo en el chat
-  if (document.getElementById('waPdf').checked) {
-    descargarPDF(id).catch(e => console.warn('No se pudo generar el PDF:', e));
+  // 3) Abrir WhatsApp con el mensaje
+  const waUrl = 'https://wa.me/57' + num + '?text=' + encodeURIComponent(waMensaje(doc, pdfUrl));
+  if (win && !win.closed) {
+    win.location.href = waUrl;
+  } else {
+    const w2 = window.open(waUrl, '_blank');
+    if (!w2) alert('El navegador bloqueó la ventana. Habilita las ventanas emergentes para este sitio e inténtalo de nuevo.');
   }
 
+  if (btn) { btn.disabled = false; btn.textContent = 'Abrir WhatsApp'; }
   cerrarWa();
+
+  // 4) Avisar si falló la subida; en ese caso se descarga el PDF para adjuntarlo a mano
+  if (error) {
+    alert('No se pudo generar o subir el PDF firmado (' + (error.message || error) + ').\n\n' +
+          'Se abrió WhatsApp sin el enlace. El PDF se descargará para que lo adjuntes manualmente.\n\n' +
+          'Si el error menciona "storage", hay que habilitar Firebase Storage y permitir escritura a usuarios autenticados.');
+    descargarPDF(id).catch(() => {});
+  } else if (guardarCopia && pdfObj) {
+    pdfObj.save(pdfName);
+  }
 }
 
 function cerrarWa() {
@@ -1181,8 +1217,8 @@ function logout() {
 }
 
 
-// ===== DESCARGAR PDF =====
-async function descargarPDF(id) {
+// ===== GENERAR PDF =====
+async function construirPDF(id) {
   const snap = await db.collection('documentos').doc(id).get();
   const d = snap.data();
   const { jsPDF } = window.jspdf;
@@ -1361,7 +1397,13 @@ async function descargarPDF(id) {
 
   const nombre = (d.nombre||'documento').replace(/\s+/g,'_');
   const tipo = d.tipoKey==='contrato'?'Contrato':'CuentaCobro';
-  pdf.save(tipo+'_'+nombre+'.pdf');
+  return { pdf, filename: tipo+'_'+nombre+'.pdf', data: d };
+}
+
+// ===== DESCARGAR PDF =====
+async function descargarPDF(id) {
+  const { pdf, filename } = await construirPDF(id);
+  pdf.save(filename);
 }
 
 
