@@ -534,6 +534,27 @@ auth.onAuthStateChanged(async u => {
     } catch (e) {
       console.warn('No se pudo leer el perfil:', e.message);
     }
+    // Si es un correo @helse.com.co y no tiene perfil, se crea automáticamente
+    if (!perfil && emailNorm.endsWith('@helse.com.co')) {
+      try {
+        await db.collection('usuarios').doc(u.uid).set({
+          nombre: emailNorm.split('@')[0],
+          email: emailNorm,
+          uid: u.uid,
+          role: 'admin',
+          activo: true,
+          creadoEn: firebase.firestore.FieldValue.serverTimestamp(),
+          creadoPor: 'auto'
+        }, { merge: true });
+        perfil = await db.collection('usuarios').doc(u.uid).get();
+      } catch (e) {
+        console.warn('No se pudo crear el perfil automáticamente:', e.message);
+      }
+    }
+    // Si no se pudo crear por reglas, se permite entrar igual para correos @helse.com.co
+    if (!perfil && emailNorm.endsWith('@helse.com.co')) {
+      perfil = { data: () => ({ nombre: emailNorm.split('@')[0], activo: true }) };
+    }
     if (!perfil || perfil.data().activo === false) {
       await auth.signOut();
       window.location.replace('index.html?denied=1');
