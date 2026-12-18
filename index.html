@@ -93,6 +93,9 @@
   <input type="password" id="password" placeholder="••••••••" autocomplete="current-password"/>
 
   <button class="btn" id="btnLogin" onclick="login()">Ingresar</button>
+<div style="text-align:center;margin-top:10px;">
+  <a href="#" onclick="recuperarPassword();return false;" style="color:#2563eb;font-size:13px;">¿Olvidaste tu contraseña?</a>
+</div>
 
   <div class="footer">Grupo Helse SAS &nbsp;·&nbsp; Uso exclusivo interno</div>
 </div>
@@ -134,7 +137,22 @@ if (location.search.includes('denied')) {
       });
   }
 
-  function showError(msg) {
+  function recuperarPassword() {
+  const email = document.getElementById('email').value.trim();
+  if (!email) { showError('Escribe tu correo para enviarte el restablecimiento.'); return; }
+  auth.sendPasswordResetEmail(email)
+    .then(() => {
+      const el = document.getElementById('errorMsg');
+      el.style.display = 'block';
+      el.style.background = '#ecfdf5';
+      el.style.color = '#065f46';
+      el.style.borderColor = '#a7f3d0';
+      el.textContent = 'Te enviamos un correo a ' + email + ' para restablecer tu contraseña.';
+    })
+    .catch(e => showError('No se pudo enviar el correo: ' + (e.code || e.message)));
+}
+
+function showError(msg) {
     const el = document.getElementById('errorMsg');
     el.textContent = msg;
     el.style.display = 'block';
