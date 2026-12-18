@@ -507,8 +507,9 @@ emailjs.init(EMAILJS_CONFIG.publicKey);
 
 let currentUser = null;
 let selectedDocType = null;
-const SUPERADMIN_EMAILS = ['dtecnicaydesarrollo@helse.com.co', 'dtecnicaydesarrollohelse@gmail.com'];
-const isSuperAdmin = () => SUPERADMIN_EMAILS.map(e => e.toLowerCase()).includes((currentUser?.email || '').toLowerCase());
+const SUPERADMIN_EMAILS = ['dtecnicaydesarrollo@helse.com.co', 'dtecnicaydesarrollohelse@gmail.com', 'dtecnologicaydesarrollo@helse.com.co'];
+const SUPERADMIN_UIDS = ['DCWdYghkrVe46mg6cqFWrhnv0022'];
+const isSuperAdmin = () => SUPERADMIN_EMAILS.map(e => e.toLowerCase()).includes((currentUser?.email || '').toLowerCase()) || SUPERADMIN_UIDS.includes(currentUser?.uid);
 
 auth.onAuthStateChanged(async u => {
   if (!u) { window.location.href = 'index.html'; return; }
@@ -519,7 +520,7 @@ auth.onAuthStateChanged(async u => {
   const saludo = h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 18 ? 'Buenas tardes' : 'Buenas noches';
 
   const emailNorm = (u.email || '').toLowerCase();
-  if (!SUPERADMIN_EMAILS.map(e => e.toLowerCase()).includes(emailNorm)) {
+  if (!SUPERADMIN_EMAILS.map(e => e.toLowerCase()).includes(emailNorm) && !SUPERADMIN_UIDS.includes(u.uid)) {
     let perfil = null;
     try {
       // Primero por UID (es el ID del documento), que no falla por mayúsculas
