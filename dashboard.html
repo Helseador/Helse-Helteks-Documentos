@@ -508,7 +508,7 @@ emailjs.init(EMAILJS_CONFIG.publicKey);
 let currentUser = null;
 let selectedDocType = null;
 const SUPERADMIN_EMAIL = 'dtecnicaydesarrollo@helse.com.co';
-const isSuperAdmin = () => currentUser?.email === SUPERADMIN_EMAIL;
+const isSuperAdmin = () => (currentUser?.email || '').toLowerCase() === SUPERADMIN_EMAIL.toLowerCase();
 
 auth.onAuthStateChanged(async u => {
   if (!u) { window.location.href = 'index.html'; return; }
@@ -518,15 +518,27 @@ auth.onAuthStateChanged(async u => {
   const h = parseInt(hora);
   const saludo = h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 18 ? 'Buenas tardes' : 'Buenas noches';
 
-  if (u.email !== SUPERADMIN_EMAIL) {
-    const snap = await db.collection('usuarios').where('email','==',u.email).limit(1).get();
-    if (snap.empty || snap.docs[0].data().activo === false) {
+  const emailNorm = (u.email || '').toLowerCase();
+  if (emailNorm !== SUPERADMIN_EMAIL.toLowerCase()) {
+    let perfil = null;
+    try {
+      // Primero por UID (es el ID del documento), que no falla por mayúsculas
+      const byUid = await db.collection('usuarios').doc(u.uid).get();
+      if (byUid.exists) {
+        perfil = byUid;
+      } else {
+        const snap = await db.collection('usuarios').where('email','==',emailNorm).limit(1).get();
+        if (!snap.empty) perfil = snap.docs[0];
+      }
+    } catch (e) {
+      console.warn('No se pudo leer el perfil:', e.message);
+    }
+    if (!perfil || perfil.data().activo === false) {
       await auth.signOut();
-      window.location.href = 'index.html';
+      window.location.replace('index.html?denied=1');
       return;
     }
-    // Reutilizar el snap para el saludo
-    const nombre = snap.docs[0].data().nombre?.split(' ')[0] || u.email;
+    const nombre = perfil.data().nombre?.split(' ')[0] || u.email;
     document.getElementById('navGreeting').textContent = saludo + ', ' + nombre + ' 👋';
   } else {
     document.getElementById('navGreeting').textContent = saludo + ', Jose 👋';
@@ -576,7 +588,7 @@ async function crearUsuario() {
 
     // Guardar perfil en Firestore
     await db.collection('usuarios').doc(uid).set({
-      nombre, email, uid,
+      nombre, email: email.toLowerCase(), uid,
       role: 'admin',
       creadoEn: firebase.firestore.FieldValue.serverTimestamp(),
       creadoPor: currentUser.email,

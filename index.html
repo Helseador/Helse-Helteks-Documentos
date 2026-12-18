@@ -105,7 +105,13 @@
   firebase.initializeApp(FIREBASE_CONFIG);
   const auth = firebase.auth();
 
-  auth.onAuthStateChanged(u => { if (u) window.location.href = 'dashboard.html'; });
+  auth.onAuthStateChanged(u => {
+  // Si venimos de un rechazo de perfil, no devolver al dashboard (evita el rebote)
+  if (u && !location.search.includes('denied')) window.location.href = 'dashboard.html';
+});
+if (location.search.includes('denied')) {
+  showError('Tu usuario no tiene acceso activo en esta plataforma. Contacta al administrador.');
+}
 
   function login() {
     const email = document.getElementById('email').value.trim();
