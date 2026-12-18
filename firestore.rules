@@ -1,0 +1,63 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function esSuper() {
+      return request.auth != null && (
+        request.auth.uid == 'DCWdYghkrVe46mg6cqFWrhnv0022' ||
+        (request.auth.token.email != null &&
+         request.auth.token.email.lower() in [
+           'dtecnicaydesarrollo@helse.com.co',
+           'dtecnicaydesarrollohelse@gmail.com',
+           'dtecnologicaydesarrollo@helse.com.co'
+         ])
+      );
+    }
+
+    function correoHelse() {
+      return request.auth != null &&
+        request.auth.token.email != null &&
+        request.auth.token.email.lower().matches('.*@helse\\.com\\.co$');
+    }
+
+    match /usuarios/{uid} {
+      allow read: if request.auth != null;
+
+      // Superadmin puede crear/editar/borrar cualquier perfil.
+      // Un usuario @helse.com.co puede crear su propio perfil (activo, rol admin)
+      // y solo editar su nombre; no puede reactivarse si fue desactivado.
+      allow create: if esSuper() || (
+        request.auth.uid == uid &&
+        correoHelse() &&
+        request.resource.data.activo == true &&
+        request.resource.data.role == 'admin'
+      );
+      allow update: if esSuper() || (
+        request.auth.uid == uid &&
+        correoHelse() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre'])
+      );
+      allow delete: if esSuper();
+    }
+
+    match /documentos/{id} {
+      // El link público de firma lee por token
+      allow get: if true;
+      allow list: if request.auth != null;
+
+      allow create: if request.auth != null;
+
+      // El panel autenticado puede editar todo.
+      // El paciente puede firmar solo si está pendiente y solo esos campos.
+      allow update: if request.auth != null || (
+        resource.data.estado == 'pendiente' &&
+        request.resource.data.estado == 'firmado' &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['estado', 'firmadoEn', 'firmaImg', 'firmante'])
+      );
+
+      allow delete: if esSuper();
+    }
+  }
+}

@@ -673,8 +673,13 @@ async function loadUsuarios() {
 
 async function toggleUsuario(uid, activo) {
   if (!isSuperAdmin()) return;
-  await db.collection('usuarios').doc(uid).update({ activo });
-  loadUsuarios();
+  try {
+    await db.collection('usuarios').doc(uid).update({ activo });
+    await loadUsuarios();
+  } catch (e) {
+    console.error('Error al cambiar estado:', e);
+    alert('No se pudo actualizar el usuario: ' + (e.code || e.message));
+  }
 }
 
 async function resetPass(email) {
